@@ -265,8 +265,10 @@ class TestTransactionPriorities(TestCaseWithSimulator):
 
 
 class UnusedRelationTestCircuit(Elaboratable):
-    def __init__(self):
+    def __init__(self, transaction: bool, priority: Priority):
         self.method = Method()
+        self.transaction = transaction
+        self.priority = priority
 
     def elaborate(self, platform):
         m = TModule()
@@ -281,14 +283,22 @@ class UnusedRelationTestCircuit(Elaboratable):
         def _():
             pass
 
-        self.method.add_conflict(unused_method)
+        if self.transaction:
+            with Transaction().body(m) as source:
+                pass
+        else:
+            source = self.method
+
+        source.add_conflict(unused_method, self.priority)
 
         return m
 
 
 class TestUnusedRelation(TestCaseWithSimulator):
-    def test_unused_relation(self):
-        m = SimpleTestCircuit(UnusedRelationTestCircuit())
+    @pytest.mark.parametrize("transaction", [False, True])
+    @pytest.mark.parametrize("priority", [Priority.UNDEFINED, Priority.LEFT, Priority.RIGHT])
+    def test_unused_relation(self, transaction: bool, priority: Priority):
+        m = SimpleTestCircuit(UnusedRelationTestCircuit(transaction, priority))
         with self.run_simulation(m):
             pass
 
